@@ -71,6 +71,7 @@ class Room:
         self.checkpoint_idx = 0
         self.failed = False
         self.fail_reason = ""
+        self.stuck_t = 0.0
 
     def connected(self):
         return [p for p in self.players.values() if p["ws"]]
@@ -188,6 +189,15 @@ class Room:
                         self.w += nx * 0.9
                         if abs(into) > 3.2:
                             self._fail("obstacle")
+
+        # stuck detection
+        if abs(self.vx) + abs(self.vy) < 0.25:
+            self.stuck_t += TICK
+        else:
+            self.stuck_t = 0.0
+        if self.stuck_t > 4.0:
+            self._fail("stuck")
+            self.stuck_t = 0.0
 
         # checkpoints
         for cp in self.level["checkpoints"]:
