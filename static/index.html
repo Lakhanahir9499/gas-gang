@@ -315,68 +315,8 @@ const pigs = slotPos.map((pos,i)=>{
 });
 
 let worldGroup = new THREE.Group(); scene.add(worldGroup);
-const reflectTarget = new THREE.WebGLRenderTarget(512,512);
-const waterGeom = new THREE.PlaneGeometry(1,1,128,128);
-const waterMat = new THREE.ShaderMaterial({
-  uniforms: {
-    uTime: {value:0},
-    uReflect: {value: reflectTarget.texture},
-    uResolution: {value: new THREE.Vector2(innerWidth,innerHeight)},
-    uCamPos: {value: new THREE.Vector3()}
-  },
-  vertexShader: `
-    uniform float uTime;
-    varying vec2 vUv;
-    varying vec3 vWorldPos;
-    varying float vElev;
-    void main(){
-      vUv = uv;
-      vec3 pos = position;
-      float w = sin(pos.x*0.18 + uTime*1.3)*0.7
-              + sin(pos.y*0.15 + uTime*1.0)*0.6
-              + cos((pos.x+pos.y)*0.1 + uTime*0.8)*0.5;
-      pos.z += w*0.55;
-      vElev = w;
-      vec4 wp = modelMatrix * vec4(pos,1.0);
-      vWorldPos = wp.xyz;
-      gl_Position = projectionMatrix * viewMatrix * wp;
-    }
-  `,
-  fragmentShader: `
-    uniform sampler2D uReflect;
-    uniform vec2 uResolution;
-    uniform vec3 uCamPos;
-    varying vec2 vUv;
-    varying vec3 vWorldPos;
-    varying float vElev;
-    void main(){
-      vec3 normal = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
-      vec3 baseDeep = vec3(0.02,0.18,0.38);
-      vec3 baseShallow = vec3(0.08,0.42,0.62);
-      float depthFactor = clamp((vWorldPos.y+0.5)*0.4,0.0,1.0);
-      vec3 color = mix(baseDeep, baseShallow, depthFactor);
-      // reflection from planar reflect texture (screen space)
-      vec2 suv = gl_FragCoord.xy / uResolution;
-      vec3 refl = texture2D(uReflect, suv).rgb;
-      float fresnel = pow(1.0 - max(dot(normal, normalize(uCamPos - vWorldPos)),0.0), 2.5);
-      color = mix(color, refl, 0.35 + 0.4*fresnel);
-      // specular
-      vec3 lightDir = normalize(vec3(0.4,0.8,0.3));
-      vec3 viewDir = normalize(uCamPos - vWorldPos);
-      vec3 halfV = normalize(lightDir + viewDir);
-      float spec = pow(max(dot(normal,halfV),0.0), 64.0);
-      color += vec3(1.0)*spec*0.6;
-      // foam at peaks
-      float foam = smoothstep(0.9,1.3,vElev);
-      color = mix(color, vec3(0.95,0.98,1.0), foam*0.7);
-      // shimmer
-      color += vec3(0.05)*sin(vWorldPos.x*2.0+vWorldPos.z*2.0+uTime*3.0);
-      gl_FragColor = vec4(color, 0.88);
-    }
-  `,
-  transparent: true,
-  side: THREE.DoubleSide
-});
+const waterGeom = new THREE.PlaneGeometry(WORLD_HALF*2, WORLD_HALF*2, 64, 64);
+const waterMat = new THREE.MeshStandardMaterial({color:0x1e88e5, roughness:0.6, metalness:0.2, normalMap:waterNormalTex});
 const water = new THREE.Mesh(waterGeom, waterMat);
 water.rotation.x = -Math.PI/2; scene.add(water);
 water.receiveShadow = true;
@@ -393,8 +333,7 @@ function buildWorld(){
   worldGroup = new THREE.Group(); scene.add(worldGroup);
   const half = world.half;
   // ground plane under water? water covers
-  water.scale.set(half*2, half*2, 1);
-  reflectPlane.scale.set(half*2, half*2, 1);
+  water.scale.set(1,1,1);
   // spikes
   world.spikes.forEach(s=>{
     const g=new THREE.Group();
