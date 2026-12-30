@@ -315,17 +315,77 @@ const pigs = slotPos.map((pos,i)=>{
 });
 
 let worldGroup = new THREE.Group(); scene.add(worldGroup);
-const water = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshStandardMaterial({color:0x1e88e5, roughness:0.15, metalness:0.35, normalMap:waterNormalTex, envMapIntensity:1}));
-water.rotation.x=-Math.PI/2; scene.add(water);
-water.receiveShadow=true;
+const waterGeom = new THREE.PlaneGeometry(1,1,128,128);
+const waterMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: {value:0},
+    uReflect: {value: reflectTarget.texture},
+    uResolution: {value: new THREE.Vector2(innerWidth,innerHeight)},
+    uCamPos: {value: new THREE.Vector3()}
+  },
+  vertexShader: `
+    uniform float uTime;
+    varying vec2 vUv;
+    varying vec3 vWorldPos;
+    varying float vElev;
+    void main(){
+      vUv = uv;
+      vec3 pos = position;
+      float w = sin(pos.x*0.18 + uTime*1.3)*0.7
+              + sin(pos.y*0.15 + uTime*1.0)*0.6
+              + cos((pos.x+pos.y)*0.1 + uTime*0.8)*0.5;
+      pos.z += w*0.55;
+      vElev = w;
+      vec4 wp = modelMatrix * vec4(pos,1.0);
+      vWorldPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D uReflect;
+    uniform vec2 uResolution;
+    uniform vec3 uCamPos;
+    varying vec2 vUv;
+    varying vec3 vWorldPos;
+    varying float vElev;
+    void main(){
+      vec3 normal = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)));
+      vec3 baseDeep = vec3(0.02,0.18,0.38);
+      vec3 baseShallow = vec3(0.08,0.42,0.62);
+      float depthFactor = clamp((vWorldPos.y+0.5)*0.4,0.0,1.0);
+      vec3 color = mix(baseDeep, baseShallow, depthFactor);
+      // reflection from planar reflect texture (screen space)
+      vec2 suv = gl_FragCoord.xy / uResolution;
+      vec3 refl = texture2D(uReflect, suv).rgb;
+      float fresnel = pow(1.0 - max(dot(normal, normalize(uCamPos - vWorldPos)),0.0), 2.5);
+      color = mix(color, refl, 0.35 + 0.4*fresnel);
+      // specular
+      vec3 lightDir = normalize(vec3(0.4,0.8,0.3));
+      vec3 viewDir = normalize(uCamPos - vWorldPos);
+      vec3 halfV = normalize(lightDir + viewDir);
+      float spec = pow(max(dot(normal,halfV),0.0), 64.0);
+      color += vec3(1.0)*spec*0.6;
+      // foam at peaks
+      float foam = smoothstep(0.9,1.3,vElev);
+      color = mix(color, vec3(0.95,0.98,1.0), foam*0.7);
+      // shimmer
+      color += vec3(0.05)*sin(vWorldPos.x*2.0+vWorldPos.z*2.0+uTime*3.0);
+      gl_FragColor = vec4(color, 0.88);
+    }
+  `,
+  transparent: true,
+  side: THREE.DoubleSide
+});
+const water = new THREE.Mesh(waterGeom, waterMat);
+water.rotation.x = -Math.PI/2; scene.add(water);
+water.receiveShadow = true;
 
 // planar reflection target
 const reflectTarget = new THREE.WebGLRenderTarget(512,512);
 const reflectCamera = camera.clone();
 const reflectorMaterial = new THREE.MeshBasicMaterial({map:reflectTarget.texture});
 // water uses standard material but we'll copy reflection to a secondary plane? Instead overlay reflection via env not needed. We'll just render reflection into texture and assign as map blend by replacing water material temporarily? Simpler: keep water material, and create a reflection plane above water slightly transparent.
-const reflectPlane = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({map:reflectTarget.texture, transparent:true, opacity:0.35}));
-reflectPlane.rotation.x=-Math.PI/2; reflectPlane.position.y=0.02; scene.add(reflectPlane);
+// reflection is composited inside the water shader; no separate plane
 
 function buildWorld(){
   scene.remove(worldGroup);
@@ -407,17 +467,20 @@ function frame(now){
   camera.lookAt(view.x*0.4,0,-view.y-2);
 
   // planar reflection render
-  water.visible=false; reflectPlane.visible=false;
+  water.visible=false;
   reflectCamera.position.set(camera.position.x, -camera.position.y, camera.position.z);
   reflectCamera.up.set(0,-1,0);
   reflectCamera.lookAt(camera.position.x*0.4? view.x*0.4 : 0, 0, -view.y-2); // approximate
   // better lookat reflected target
   reflectCamera.lookAt(view.x*0.4, 0, -view.y-2);
   reflectCamera.position.y = -camera.position.y;
+  waterMat.uniforms.uTime.value = now/1000;
+  waterMat.uniforms.uResolution.value.set(innerWidth,innerHeight);
+  waterMat.uniforms.uCamPos.value.copy(camera.position);
   renderer.setRenderTarget(reflectTarget);
   renderer.render(scene, reflectCamera);
   renderer.setRenderTarget(null);
-  water.visible=true; reflectPlane.visible=true;
+  water.visible=true;
 
   // particles update
   for(let i=particles.length-1;i>=0;i--){
