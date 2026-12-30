@@ -315,6 +315,7 @@ const pigs = slotPos.map((pos,i)=>{
 });
 
 let worldGroup = new THREE.Group(); scene.add(worldGroup);
+const reflectTarget = new THREE.WebGLRenderTarget(512,512);
 const waterGeom = new THREE.PlaneGeometry(1,1,128,128);
 const waterMat = new THREE.ShaderMaterial({
   uniforms: {
@@ -381,7 +382,6 @@ water.rotation.x = -Math.PI/2; scene.add(water);
 water.receiveShadow = true;
 
 // planar reflection target
-const reflectTarget = new THREE.WebGLRenderTarget(512,512);
 const reflectCamera = camera.clone();
 const reflectorMaterial = new THREE.MeshBasicMaterial({map:reflectTarget.texture});
 // water uses standard material but we'll copy reflection to a secondary plane? Instead overlay reflection via env not needed. We'll just render reflection into texture and assign as map blend by replacing water material temporarily? Simpler: keep water material, and create a reflection plane above water slightly transparent.
