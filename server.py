@@ -13,53 +13,68 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 
 TICK = 1 / 30
-HALF_W = 9.0          # half river width
-RADIUS = 1.4          # raft collision radius
+RADIUS = 1.35          # boat collision radius
 MAX_PLAYERS = 4
 MAX_ROOMS = 40
 REJOIN_SECS = 30
-# slot: (side, end). side -1 = left, +1 = right. end 1 = rear, -1 = front (brake)
+WORLD_HALF = 90
+# slot: (side, end). side -1 = left, +1 = right. end 1 = rear (push), -1 = front (brake)
 SLOTS = [(-1, 1), (1, 1), (-1, -1), (1, -1)]
 rooms = {}
 
 
-def make_level(n):
-    rng = random.Random(1000 + n)
-    length = 120 + n * 60
-    obstacles, pools = [], []
-    gap = 0.0
-    y = 18.0
-    while y < length - 12:
-        gap = max(-5.0, min(5.0, gap + rng.uniform(-3.5, 3.5)))
-        width = 8.0 - n                      # clear lane gets narrower each level
-        for _ in range(1 + n):
-            x = rng.uniform(-HALF_W + 1, HALF_W - 1)
-            r = rng.uniform(0.7, 1.3)
-            oy = y + rng.uniform(-2, 2)
-            if HALF_W - abs(x) - r < 3.0:        # no narrow slot against the bank
-                x = math.copysign(HALF_W - r, x)
-            crowded = any(math.hypot(x - o["x"], oy - o["y"]) < r + o["r"] + 3.1 for o in obstacles)
-            if abs(x - gap) > width / 2 + r and not crowded:  # raft must fit between any two
-                obstacles.append({"x": round(x, 2), "y": round(oy, 2),
-                                  "r": round(r, 2), "t": rng.choice(["rock", "rock", "log"])})
-        if n > 1 and rng.random() < 0.18:
-            pools.append({"x": round(rng.uniform(-5, 5), 2), "y": round(y + 5, 2), "r": 3.0})
-        y += 10 - n
-    return {"n": n, "length": length, "half": HALF_W, "obstacles": obstacles, "pools": pools}
+def make_world(seed=None):
+    rng = random.Random(seed if seed is not None else random.randrange(10 ** 9))
+    real_seed = seed if seed is not None else rng.randrange(10 ** 9)
+    rng = random.Random(real_seed)
+    spikes = []
+    step = 5.0
+    i = -WORLD_HALF
+    while i <= WORLD_HALF:
+        spikes.append({"x": float(-WORLD_HALF), "y": float(i), "r": 1.25})
+        spikes.append({"x": float(WORLD_HALF), "y": float(i), "r": 1.25})
+        spikes.append({"x": float(i), "y": float(-WORLD_HALF), "r": 1.25})
+        spikes.append({"x": float(i), "y": float(WORLD_HALF), "r": 1.25})
+        i += step
+    # middle spike clusters
+    for _ in range(22):
+        cx = rng.uniform(-WORLD_HALF + 18, WORLD_HALF - 18)
+        cy = rng.uniform(-WORLD_HALF + 18, WORLD_HALF - 18)
+        for _ in range(rng.randint(3, 7)):
+            ang = rng.uniform(0, math.pi * 2)
+            rr = rng.uniform(0, 7)
+            spikes.append({"x": round(cx + math.cos(ang) * rr, 2),
+                          "y": round(cy + math.sin(ang) * rr, 2),
+                          "r": round(rng.uniform(0.9, 1.45), 2)})
+    # coins
+    coins = []
+    attempts = 0
+    while len(coins) < 55 and attempts < 3000:
+        attempts += 1
+        x = rng.uniform(-WORLD_HALF + 6, WORLD_HALF - 6)
+        y = rng.uniform(-WORLD_HALF + 6, WORLD_HALF - 6)
+        if any(math.hypot(x - s["x"], y - s["y"]) < s["r"] + 2.2 for s in spikes):
+            continue
+        if any(math.hypot(x - c["x"], y - c["y"]) < 5 for c in coins):
+            continue
+        coins.append({"x": round(x, 2), "y": round(y, 2)})
+    return {"seed": real_seed, "half": WORLD_HALF, "spikes": spikes, "coins": coins}
 
 
 class Room:
     def __init__(self, code, public, solo):
         self.code, self.public, self.solo = code, public, solo
         self.players = {}                    # token -> player dict
-        self.level = make_level(1)
+        self.world = make_world()
         self.state = "lobby"
         self.reset()
 
     def reset(self):
         self.x = self.y = self.a = self.vx = self.vy = self.w = 0.0
         self.time = 0.0
-        self.bumps = 0
+        self.score = 0
+        self.collected = set()
+        self.over = False
 
     def connected(self):
         return [p for p in self.players.values() if p["ws"]]
@@ -70,7 +85,7 @@ class Room:
 
     def info(self):
         return {"type": "room", "code": self.code, "state": self.state, "solo": self.solo,
-                "level": self.level["n"], "host": self.host(),
+                "host": self.host(), "score": self.score,
                 "players": [{"slot": p["slot"], "name": p["name"], "online": bool(p["ws"])}
                             for p in self.players.values()]}
 
@@ -81,98 +96,83 @@ class Room:
             try:
                 await asyncio.wait_for(ws.send_text(data), 1)
             except Exception:
-                pass                         # the receive loop handles the disconnect
+                pass
 
         await asyncio.gather(*(one(p["ws"]) for p in self.connected()))
 
-    async def start(self, n):
-        self.level = make_level(n)
+    async def start(self):
+        self.world = make_world()
         self.reset()
         self.state = "play"
         for p in self.players.values():
             p["stamina"], p["cool"], p["press"] = 100.0, 0.0, set()
-        await self.send_all({"type": "level", "level": self.level})
+        await self.send_all({"type": "world", "world": self.world, "collected": []})
         await self.send_all(self.info())
 
     def thrust(self, side, end):
         fwd = 3.6 if end == 1 else -2.4
         self.vx += math.sin(self.a) * fwd
         self.vy += math.cos(self.a) * fwd
-        # rear-left pushes the nose right, front-left brakes and turns left
         self.w += -side * end * 1.1
 
     def step(self):
-        """One physics tick. Returns the list of (slot, side, end) bursts fired."""
+        """One physics tick. Returns (bursts, new_coin_indices, game_over)."""
         self.time += TICK
         bursts = []
+        new_coins = []
         for p in self.players.values():
             p["cool"] = max(0.0, p["cool"] - TICK)
-            p["stamina"] = min(100.0, p["stamina"] + 18 * TICK)
+            p["stamina"] = min(100.0, p["stamina"] + 20 * TICK)
             presses = p["press"]
-            if presses and p["cool"] == 0 and p["stamina"] >= 20:
+            if presses and p["cool"] == 0 and p["stamina"] >= 15:
                 if self.solo or len(self.players) == 1:
-                    # solo: press = -1 fires the left frog, +1 the right frog
                     fired = [(s, 1) for s in presses]
                 else:
                     fired = [SLOTS[p["slot"]]]
                 for side, end in fired:
                     self.thrust(side, end)
                     bursts.append((p["slot"], side, end))
-                p["stamina"] -= 20
-                p["cool"] = 0.35
+                p["stamina"] -= 15
+                p["cool"] = 0.25
                 p["press"] = set()
             elif p["cool"] == 0:
                 p["press"] = set()
 
-        self.vy += 1.1 * TICK                # river current
-        for pool in self.level["pools"]:
-            dx, dy = pool["x"] - self.x, pool["y"] - self.y
-            d = math.hypot(dx, dy)
-            if 0.1 < d < pool["r"]:
-                self.vx += dx / d * 3 * TICK
-                self.vy += dy / d * 3 * TICK
-                self.w += 2.5 * TICK
-
-        drag = 0.975
+        drag = 0.972
         self.vx *= drag
         self.vy *= drag
-        self.w *= 0.93
+        self.w *= 0.92
         self.x += self.vx * TICK
         self.y += self.vy * TICK
         self.a += self.w * TICK
-        self.a *= 0.995                      # current slowly straightens the raft
+        self.a *= 0.994
 
-        limit = self.level["half"] - RADIUS
-        if abs(self.x) > limit:
-            self.x = math.copysign(limit, self.x)
-            self.vx *= -0.5
-        if self.y < -4:
-            self.y, self.vy = -4, abs(self.vy) * 0.5
+        half = self.world["half"]
+        if abs(self.x) > half + 6 or abs(self.y) > half + 6:
+            self.over = True
+        # spike collision -> game over
+        for s in self.world["spikes"]:
+            if math.hypot(self.x - s["x"], self.y - s["y"]) < RADIUS + s["r"]:
+                self.over = True
+                break
+        # coin collection
+        for idx, c in enumerate(self.world["coins"]):
+            if idx in self.collected:
+                continue
+            if math.hypot(self.x - c["x"], self.y - c["y"]) < 2.0:
+                self.collected.add(idx)
+                self.score += 10
+                new_coins.append(idx)
 
-        for o in self.level["obstacles"]:
-            dx, dy = self.x - o["x"], self.y - o["y"]
-            d = math.hypot(dx, dy)
-            need = RADIUS + o["r"]
-            if d < need:
-                nx, ny = (dx / d, dy / d) if d > 0.001 else (0.0, -1.0)
-                self.x, self.y = o["x"] + nx * need, o["y"] + ny * need
-                into = self.vx * nx + self.vy * ny
-                if into < 0:
-                    self.vx -= 1.5 * into * nx
-                    self.vy -= 1.5 * into * ny
-                    if into < -1.5:
-                        self.bumps += 1
-                        self.w += nx * 0.8
+        if self.over:
+            self.state = "over"
+        return bursts, new_coins, self.over
 
-        if self.y >= self.level["length"]:
-            self.state = "done"
-        return bursts
-
-    def snapshot(self, bursts):
+    def snapshot(self, bursts, new_coins):
         return {"type": "state", "x": round(self.x, 2), "y": round(self.y, 2),
-                "a": round(self.a, 3), "time": round(self.time, 2), "bumps": self.bumps,
+                "a": round(self.a, 3), "time": round(self.time, 2), "score": self.score,
                 "stamina": {p["slot"]: int(p["stamina"]) for p in self.players.values()},
-                "bursts": bursts}
+                "bursts": bursts, "picked": new_coins}
 
 
 async def game_loop():
@@ -191,13 +191,13 @@ async def game_loop():
                 if gone:
                     await room.send_all(room.info())
                 if room.state == "play" and room.connected():
-                    bursts = room.step()
-                    await room.send_all(room.snapshot(bursts))
-                    if room.state == "done":
-                        await room.send_all({"type": "done", "time": round(room.time, 2),
-                                             "level": room.level["n"], "bumps": room.bumps})
+                    bursts, new_coins, over = room.step()
+                    await room.send_all(room.snapshot(bursts, new_coins))
+                    if over:
+                        await room.send_all({"type": "over", "time": round(room.time, 2),
+                                             "score": room.score, "coins": len(room.collected)})
                         await room.send_all(room.info())
-            except Exception as e:           # one bad room must not stop the rest
+            except Exception as e:
                 print("room error", code, e)
         nxt += TICK
         delay = nxt - time.monotonic()
@@ -237,7 +237,6 @@ def ice_servers():
 
 
 def pick_room(msg):
-    """Find or create a room for a join request. Returns (room, error)."""
     mode = msg.get("mode")
     if mode == "join":
         room = rooms.get(str(msg.get("code", "")).upper())
@@ -251,7 +250,10 @@ def pick_room(msg):
     if len(rooms) >= MAX_ROOMS:
         return None, "Server full hai, thodi der baad try karo"
     code = "".join(random.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(5))
-    room = rooms[code] = Room(code, public=mode == "quick", solo=mode == "solo")
+    room = rooms[code] = Room(code, public=mode != "solo" and mode != "create", solo=mode == "solo")
+    # private rooms created via "create" are not public
+    if mode == "create":
+        room.public = False
     return room, None
 
 
@@ -292,17 +294,18 @@ async def ws_endpoint(ws: WebSocket):
                     token = secrets.token_hex(12)
                     used = {p["slot"] for p in room.players.values()}
                     slot = next(i for i in range(MAX_PLAYERS) if i not in used)
-                    name = str(msg.get("name") or "Frog").strip()[:14] or "Frog"
+                    name = str(msg.get("name") or "Pig").strip()[:14] or "Pig"
                     player = room.players[token] = {"ws": ws, "slot": slot, "name": name, "left": 0,
                                                     "stamina": 100.0, "cool": 0.0, "press": set()}
                 peers = [p["slot"] for p in room.connected() if p is not player]
                 await ws.send_text(json.dumps({"type": "welcome", "token": token, "slot": player["slot"],
                                                "peers": peers, "ice": ice_servers()}))
                 if room.state != "lobby":
-                    await ws.send_text(json.dumps({"type": "level", "level": room.level}))
+                    await ws.send_text(json.dumps({"type": "world", "world": room.world,
+                                                   "collected": sorted(room.collected)}))
                 await room.send_all(room.info())
                 if room.solo and room.state == "lobby":
-                    await room.start(1)
+                    await room.start()
             elif not player or player["ws"] is not ws:
                 continue
             elif kind == "burst" and room.state == "play":
@@ -310,11 +313,8 @@ async def ws_endpoint(ws: WebSocket):
                 if side in (-1, 1):
                     player["press"].add(side)
             elif kind == "start" and room.state != "play" and player["slot"] == room.host():
-                n = msg.get("level")
-                if n in (1, 2, 3):
-                    await room.start(n)
+                await room.start()
             elif kind == "signal":
-                # WebRTC signalling, only between players of the same room
                 for other in room.connected():
                     if other["slot"] == msg.get("to") and other is not player:
                         await other["ws"].send_text(json.dumps(

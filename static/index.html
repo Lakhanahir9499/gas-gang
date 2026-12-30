@@ -5,414 +5,417 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Gas Gang</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,sans-serif;user-select:none;-webkit-user-select:none}
-body{overflow:hidden;background:#8fd3ff;touch-action:none;color:#123}
-canvas{display:block}
-.panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:16px;overflow:auto;background:rgba(10,40,60,.55);color:#fff}
+*{box-sizing:border-box;margin:0;padding:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+html,body{height:100%;overflow:hidden;background:#0b1a2b;color:#fff}
+canvas{display:block;filter:contrast(1.08) saturate(1.18) brightness(1.05)}
+#vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45) 100%);z-index:5}
+.panel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;overflow:auto;background:linear-gradient(135deg,rgba(8,24,48,.85),rgba(20,60,90,.75));backdrop-filter:blur(6px);color:#fff;z-index:10}
 .hide{display:none!important}
-h1{font-size:38px}
-input{font-size:18px;padding:10px;border-radius:10px;border:0;width:230px;text-align:center;user-select:text;-webkit-user-select:text}
-button{font-size:17px;font-weight:700;padding:11px 18px;border:0;border-radius:12px;background:#ffd23f;color:#123;min-width:230px}
-#hud{position:fixed;top:8px;left:8px;right:8px;display:flex;justify-content:space-between;gap:8px;font-weight:700;pointer-events:none}
-#hud div{background:rgba(255,255,255,.85);border-radius:10px;padding:6px 10px}
-#bar{width:120px;height:10px;background:#ccc;border-radius:5px;margin-top:4px;overflow:hidden}
-#fill{height:100%;width:100%;background:#35b44a}
-#side{position:fixed;top:56px;right:8px;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
-#side span,#side button{min-width:0;font-size:13px;padding:5px 9px;border-radius:8px;background:rgba(255,255,255,.85)}
-#side .talk{outline:3px solid #35b44a}
-.gas{position:fixed;bottom:18px;width:120px;height:120px;min-width:0;border-radius:50%;box-shadow:0 6px 0 #a87f00;touch-action:none}
-.gas:active{transform:translateY(4px);box-shadow:0 2px 0 #a87f00}
-#left{left:20px}#right{right:20px}
-#toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:#123;color:#fff;padding:8px 14px;border-radius:10px}
+h1{font-size:46px;font-weight:800;letter-spacing:1px;text-shadow:0 4px 18px #000}
+h2{font-size:26px}
+input{font-size:17px;padding:11px 14px;border-radius:12px;border:0;width:240px;text-align:center;background:#fff;color:#123;box-shadow:0 4px 0 #999}
+button{font-size:17px;font-weight:700;padding:12px 20px;border:0;border-radius:14px;background:linear-gradient(180deg,#ffd23f,#f5a623);color:#123;min-width:240px;box-shadow:0 4px 0 #a87f00;cursor:pointer;transition:transform .08s}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #a87f00}
+button.ghost{background:rgba(255,255,255,.15);color:#fff;box-shadow:none;min-width:160px}
+#hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:10px;font-weight:700;pointer-events:none;z-index:6}
+#hud div{background:rgba(10,30,50,.7);border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:8px 12px;backdrop-filter:blur(4px)}
+#hud .stat{display:flex;flex-direction:column;gap:2px;font-size:13px}
+#bar{width:130px;height:12px;background:rgba(255,255,255,.2);border-radius:6px;margin-top:4px;overflow:hidden}
+#fill{height:100%;width:100%;background:linear-gradient(90deg,#35b44a,#7cff6b);transition:width .1s}
+#side{position:fixed;top:70px;right:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;z-index:6}
+#side button{min-width:0;font-size:13px;padding:6px 10px;border-radius:10px;background:rgba(10,30,50,.75);color:#fff;box-shadow:none}
+#side .talk{outline:2px solid #35b44a}
+.gas{position:fixed;bottom:24px;width:130px;height:130px;min-width:0;border-radius:50%;box-shadow:0 8px 0 #a87f00;touch-action:none;font-size:20px;font-weight:800;z-index:6}
+.gas:active{transform:translateY(5px);box-shadow:0 3px 0 #a87f00}
+#left{left:24px}#right{right:24px}
+#toast{position:fixed;top:70px;left:50%;transform:translateX(-50%);background:rgba(10,30,50,.9);color:#fff;padding:10px 16px;border-radius:12px;z-index:20;font-weight:600}
+#players{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;z-index:6;pointer-events:none}
+#players span{background:rgba(10,30,50,.7);padding:4px 10px;border-radius:8px;font-size:12px}
 </style>
 </head>
 <body>
+<div id="vignette"></div>
 <div id="menu" class="panel">
   <h1>Gas Gang</h1>
-  <input id="name" maxlength="14" placeholder="Tumhara naam">
-  <button data-mode="solo">Solo khelo</button>
-  <button data-mode="quick">Quick Match</button>
-  <button data-mode="create">Private room banao</button>
-  <input id="code" maxlength="5" placeholder="Room code">
-  <button data-mode="join">Code se join karo</button>
+  <p style="opacity:.85">4-player online boat game. Pigs fart to fly. Collect coins. Avoid spikes.</p>
+  <input id="name" maxlength="14" placeholder="Your name">
+  <button data-mode="quick">Play (Quick Match)</button>
+  <button data-mode="create" class="ghost">Create Private Room</button>
+  <div style="display:flex;gap:8px">
+    <input id="code" maxlength="5" placeholder="Room code" style="width:150px">
+    <button data-mode="join" style="min-width:120px">Join</button>
+  </div>
 </div>
 
 <div id="lobby" class="panel hide">
   <h2 id="title"></h2>
   <div id="list"></div>
-  <button id="invite">Invite link copy karo</button>
+  <button id="invite">Copy invite link</button>
   <div id="levels"></div>
-  <p id="wait">Host ke start karne ka wait karo</p>
-  <button id="leave">Bahar jao</button>
+  <p id="wait">Host: start the game</p>
+  <button id="leave" class="ghost">Leave</button>
 </div>
 
 <div id="hud" class="hide">
-  <div id="info"></div>
-  <div>Gas<div id="bar"><div id="fill"></div></div></div>
+  <div class="stat"><div>Score: <span id="score">0</span></div><div>Coins: <span id="coins">0</span></div></div>
+  <div class="stat">Gas<div id="bar"><div id="fill"></div></div></div>
+  <div class="stat" id="info">Ready</div>
 </div>
 <div id="side" class="hide"></div>
-<button id="left" class="gas hide">LEFT</button>
-<button id="right" class="gas hide">RIGHT</button>
+<button id="left" class="gas hide">FART<br>LEFT</button>
+<button id="right" class="gas hide">FART<br>GAS</button>
 <div id="toast" class="hide"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const COLORS = [0x3ddc4e, 0xff7ab6, 0xffa62b, 0x8c7bff];
-const CORNERS = ["Peeche-Left", "Peeche-Right", "Aage-Left (brake)", "Aage-Right (brake)"];
-let ws, token = sessionStorage.getItem("gg_token"), mySlot = 0, room = null, level = null;
-let joinMsg = null, pingTimer, target = null, view = {x:0, y:0, a:0};
+const COLORS = [0x4caf50, 0xff6fae, 0xffb74d, 0x9575cd];
+let ws, token = sessionStorage.getItem("gg_token"), mySlot = 0, room = null, world = null;
+let joinMsg = null, pingTimer, target = null, view = {x:0,y:0,a:0};
+let collectedSet = new Set();
+let heat = [0,0,0,0];
+let score = 0;
 
-function toast(t, ms = 2500) {
-  $("toast").textContent = t; $("toast").classList.remove("hide");
-  clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").classList.add("hide"), ms);
-}
-function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function toast(t, ms = 2500){ $(\"toast\").textContent=t; $(\"toast\").classList.remove(\"hide\"); clearTimeout(toast.t); toast.t=setTimeout(()=>$(\"toast\").classList.add(\"hide\"), ms); }
+function send(o){ if(ws && ws.readyState===1) ws.send(JSON.stringify(o)); }
 
 /* ---------- network ---------- */
-function connect(first) {
-  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
-  const slow = setTimeout(() => toast("Server jaag raha hai, 1 minute tak lag sakta hai...", 60000), 2500);
-  ws.onopen = () => {
-    clearTimeout(slow); $("toast").classList.add("hide");
-    send(first);
-    clearInterval(pingTimer);
-    pingTimer = setInterval(() => send({type:"ping"}), 20000);
-  };
+function connect(first){
+  ws = new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws");
+  const slow = setTimeout(()=>toast("Server waking up, up to 1 min...",60000),2500);
+  ws.onopen = ()=>{ clearTimeout(slow); $(\"toast\").classList.add(\"hide\"); send(first); clearInterval(pingTimer); pingTimer=setInterval(()=>send({type:\"ping\"}),20000); };
   ws.onmessage = e => handle(JSON.parse(e.data));
-  const sock = ws;
-  ws.onclose = () => {
-    clearTimeout(slow);
-    if (sock !== ws) return;
-    closePeers();
-    if (token) {
-      toast("Connection gaya, dobara jod rahe hain...", 30000);
-      setTimeout(() => { if (sock === ws && token) connect({type:"join", mode:"rejoin", token}); }, 2000);
-    } else if (joinMsg) {
-      toast("Server se connect nahi hua, retry...");
-      setTimeout(() => { if (sock === ws && joinMsg) connect(joinMsg); }, 3000);
-    }
+  const sock=ws;
+  ws.onclose = ()=>{ clearTimeout(slow); if(sock!==ws) return; closePeers();
+    if(token){ toast("Reconnecting...",30000); setTimeout(()=>{if(sock===ws&&token) connect({type:\"join\",mode:\"rejoin\",token});},2000); }
+    else if(joinMsg){ toast("Retry..."); setTimeout(()=>{if(sock===ws&&joinMsg) connect(joinMsg);},3000); }
   };
 }
-
-function handle(m) {
-  if (m.type === "welcome") {
-    token = m.token; mySlot = m.slot; iceServers = m.ice; joinMsg = null;
-    sessionStorage.setItem("gg_token", token);
-    closePeers();
-    m.peers.forEach(callPeer);
-  } else if (m.type === "room") {
-    room = m;
-    Object.keys(peers).forEach(s => {
-      if (!m.players.some(p => p.slot === +s && p.online)) dropPeer(+s);
-    });
-    render();
-  } else if (m.type === "level") {
-    level = m.level; target = null; view = {x:0, y:0, a:0}; buildLevel();
-  } else if (m.type === "state") {
-    target = m;
-    m.bursts.forEach(b => burstFx(b[1], b[2]));
-  } else if (m.type === "done") {
-    const key = "gg_best_" + m.level, best = +localStorage.getItem(key) || Infinity;
-    if (m.time < best) localStorage.setItem(key, m.time);
-    toast("Finish! " + m.time.toFixed(1) + "s, takkar: " + m.bumps + (m.time < best ? " (naya best!)" : ""), 5000);
-  } else if (m.type === "signal") {
-    queueSignal(m.from, m.data);
-  } else if (m.type === "error") {
-    toast(m.text);
-    toMenu();
-  }
+function handle(m){
+  if(m.type==="welcome"){ token=m.token; mySlot=m.slot; iceServers=m.ice; joinMsg=null; sessionStorage.setItem("gg_token",token); closePeers(); m.peers.forEach(callPeer); }
+  else if(m.type==="room"){ room=m; Object.keys(peers).forEach(s=>{ if(!m.players.some(p=>p.slot===+s&&p.online)) dropPeer(+s); }); render(); }
+  else if(m.type==="world"){ world=m.world; collectedSet=new Set(m.collected||[]); target=null; view={x:0,y:0,a:0}; buildWorld(); }
+  else if(m.type==="state"){ target=m; score=m.score; heat.forEach((h,i)=>{ heat[i]=Math.max(0,h-0.02); }); m.bursts.forEach(b=>{ burstFx(b[1],b[2],b[0]); heat[b[0]]=Math.min(1,heat[b[0]]+0.45); realisticFart(); }); (m.picked||[]).forEach(i=>collectedSet.add(i)); }
+  else if(m.type==="over"){ toast("Game over! Score "+m.score+" Coins "+m.coins+" Time "+m.time.toFixed(1)+"s",6000); }
+  else if(m.type==="signal"){ queueSignal(m.from,m.data); }
+  else if(m.type==="error"){ toast(m.text); toMenu(); }
 }
-
-function toMenu() {
-  token = null; joinMsg = null; room = null;
-  sessionStorage.removeItem("gg_token");
-  closePeers();
-  if (ws) { const s = ws; ws = null; s.close(); }
-  ["lobby", "hud", "side", "left", "right"].forEach(i => $(i).classList.add("hide"));
-  $("menu").classList.remove("hide");
-}
+function toMenu(){ token=null; joinMsg=null; room=null; world=null; sessionStorage.removeItem("gg_token"); closePeers(); if(ws){const s=ws;ws=null;s.close();} ["lobby","hud","side","left","right"].forEach(i=>$(i).classList.add("hide")); $(\"menu\").classList.remove("hide"); }
 
 /* ---------- UI ---------- */
-function render() {
-  const playing = room.state === "play", host = room.host === mySlot;
-  const both = room.solo || room.players.length === 1;
-  $("menu").classList.add("hide");
-  $("lobby").classList.toggle("hide", playing);
-  $("hud").classList.toggle("hide", !playing);
-  $("left").classList.toggle("hide", !playing || !both);
-  $("right").classList.toggle("hide", !playing);
-  $("right").textContent = both ? "RIGHT" : "GAS";
-  $("title").textContent = room.solo ? "Solo: level chuno" : "Room code: " + room.code;
-  $("invite").classList.toggle("hide", room.solo);
-  $("wait").classList.toggle("hide", host);
-  $("list").textContent = "";
-  room.players.forEach(p => {
-    const d = document.createElement("div");
-    d.textContent = p.name + (p.slot === mySlot ? " (tum)" : "") + " : " + CORNERS[p.slot] + (p.online ? "" : " [offline]");
-    $("list").appendChild(d);
-  });
-  $("levels").textContent = "";
-  if (host) [1, 2, 3].forEach(n => {
-    const b = document.createElement("button");
-    const best = localStorage.getItem("gg_best_" + n);
-    b.textContent = "Level " + n + (best ? " (best " + (+best).toFixed(1) + "s)" : "");
-    b.style.display = "block"; b.style.marginBottom = "8px";
-    b.onclick = () => send({type:"start", level:n});
-    $("levels").appendChild(b);
-  });
+function render(){
+  const playing = room && room.state==="play";
+  const host = room && room.host===mySlot;
+  const solo = room && room.solo;
+  const both = solo || (room && room.players.length===1);
+  $(\"menu\").classList.add("hide");
+  $(\"lobby\").classList.toggle("hide", playing);
+  $(\"hud\").classList.toggle("hide", !playing);
+  $(\"left\").classList.toggle("hide", !playing || !both);
+  $(\"right\").classList.toggle("hide", !playing);
+  $(\"right\").innerHTML = both ? "FART<br>RIGHT" : "FART<br>GAS";
+  if(room){
+    $(\"title\").textContent = solo ? "Solo" : "Room: "+room.code+" ("+room.players.length+"/4)";
+    $(\"invite\").classList.toggle("hide", solo);
+    $(\"wait\").classList.toggle("hide", host || playing);
+    $(\"list\").innerHTML = "";
+    room.players.forEach(p=>{
+      const d=document.createElement("div"); d.style.padding="4px 0";
+      d.textContent = p.name + (p.slot===mySlot?" (you)":"") + " : corner "+(p.slot+1) + (p.online?"":" [offline]");
+      $(\"list\").appendChild(d);
+    });
+    $(\"levels\").innerHTML = "";
+    if(host && !playing){
+      const b=document.createElement("button"); b.textContent="Start Game"; b.onclick=()=>send({type:"start"}); $(\"levels\").appendChild(b);
+    }
+  }
   drawSide();
-  frogs.forEach((f, i) => f.visible = room.solo || room.players.length === 1 ? i < 2 : room.players.some(p => p.slot === i));
 }
-
-function drawSide() {
-  const side = $("side");
-  side.textContent = "";
-  side.classList.toggle("hide", !room || room.solo || room.state !== "play" && room.players.length < 2);
-  if (!room || room.solo) return;
-  const mic = document.createElement("button");
-  mic.textContent = micTrack && micTrack.enabled ? "Mic ON" : "Mic OFF";
-  mic.onclick = toggleMic;
-  side.appendChild(mic);
-  room.players.forEach(p => {
-    if (p.slot === mySlot) return;
-    const b = document.createElement("button");
-    b.textContent = p.name + (muted.has(p.slot) ? " (mute)" : " (sun rahe)");
-    b.dataset.slot = p.slot;
-    b.onclick = () => {
-      muted.has(p.slot) ? muted.delete(p.slot) : muted.add(p.slot);
-      if (peers[p.slot]) peers[p.slot].audio.muted = muted.has(p.slot);
-      drawSide();
-    };
+function drawSide(){
+  const side=$(\"side\"); side.innerHTML="";
+  if(!room || room.solo || !room.players) return;
+  side.classList.toggle("hide", room.state!=="play" && room.players.length<2);
+  if(room.solo) return;
+  const mic=document.createElement("button"); mic.textContent = micTrack && micTrack.enabled ? "Mic ON" : "Mic OFF"; mic.onclick=toggleMic; side.appendChild(mic);
+  room.players.forEach(p=>{
+    if(p.slot===mySlot) return;
+    const b=document.createElement("button"); b.textContent = p.name + (muted.has(p.slot)?" (muted)":" (listening)");
+    b.dataset.slot=p.slot; b.onclick=()=>{ muted.has(p.slot)?muted.delete(p.slot):muted.add(p.slot); if(peers[p.slot]) peers[p.slot].audio.muted=muted.has(p.slot); drawSide(); };
     side.appendChild(b);
   });
 }
-
-document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => {
+document.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>{
   initAudio();
-  token = null;
-  joinMsg = {type:"join", mode:b.dataset.mode, name:$("name").value, code:$("code").value.trim()};
-  localStorage.setItem("gg_name", $("name").value);
-  if (ws) { const s = ws; ws = null; s.close(); }
+  token=null;
+  joinMsg={type:"join", mode:b.dataset.mode, name:$(\"name\").value, code:$(\"code\").value.trim()};
+  localStorage.setItem("gg_name",$(\"name\").value);
+  if(ws){const s=ws;ws=null;s.close();}
   connect(joinMsg);
 });
-$("leave").onclick = () => { send({type:"leave"}); toMenu(); };
-$("invite").onclick = () => {
-  const url = location.origin + "/?room=" + room.code;
-  navigator.clipboard ? navigator.clipboard.writeText(url).then(() => toast("Link copy ho gaya"), () => toast(url, 8000)) : toast(url, 8000);
+$(\"leave\").onclick=()=>{ send({type:\"leave\"}); toMenu(); };
+$(\"invite\").onclick=()=>{
+  const url=location.origin+"/?room="+room.code;
+  navigator.clipboard?navigator.clipboard.writeText(url).then(()=>toast("Link copied"),()=>toast(url,8000)):toast(url,8000);
 };
-$("name").value = localStorage.getItem("gg_name") || "";
-$("code").value = (new URLSearchParams(location.search).get("room") || "").toUpperCase();
-if (token) connect({type:"join", mode:"rejoin", token});
+$(\"name\").value=localStorage.getItem("gg_name")||"";
+$(\"code\").value=(new URLSearchParams(location.search).get("room")||"").toUpperCase();
+if(token) connect({type:"join",mode:"rejoin",token});
 
 /* ---------- controls ---------- */
-function burst(side) { send({type:"burst", side}); }
-$("left").addEventListener("pointerdown", e => { e.preventDefault(); initAudio(); burst(-1); });
-$("right").addEventListener("pointerdown", e => { e.preventDefault(); initAudio(); burst(1); });
-addEventListener("keydown", e => {
-  if (e.repeat || e.target.tagName === "INPUT") return;
-  if (e.key === "a" || e.key === "ArrowLeft") burst(-1);
-  if (e.key === "d" || e.key === "ArrowRight" || e.key === " ") burst(1);
+function burst(side){ send({type:"burst", side}); }
+$(\"left\").addEventListener("pointerdown", e=>{ e.preventDefault(); initAudio(); burst(-1); });
+$(\"right\").addEventListener("pointerdown", e=>{ e.preventDefault(); initAudio(); burst(1); });
+addEventListener("keydown", e=>{
+  if(e.repeat || e.target.tagName==="INPUT") return;
+  if(e.key==="a"||e.key==="ArrowLeft") burst(-1);
+  if(e.key==="d"||e.key==="ArrowRight"||e.key===" ") burst(1);
 });
 
 /* ---------- sound ---------- */
 let ac;
-function initAudio() {
-  if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
-  ac.resume();
-}
-function fartSound() {
-  if (!ac) return;
-  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-  const lfo = ac.createOscillator(), depth = ac.createGain();
-  o.type = "sawtooth";
-  o.frequency.setValueAtTime(90 + Math.random() * 40, t);
-  o.frequency.exponentialRampToValueAtTime(45, t + .3);
-  lfo.frequency.value = 25 + Math.random() * 15; depth.gain.value = 30;
-  lfo.connect(depth); depth.connect(o.frequency);
-  g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .32);
-  o.connect(g); g.connect(ac.destination);
-  o.start(t); lfo.start(t); o.stop(t + .35); lfo.stop(t + .35);
+function initAudio(){ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)(); ac.resume(); }
+function realisticFart(){
+  if(!ac) return;
+  const t=ac.currentTime;
+  const bufSize=Math.floor(ac.sampleRate*0.42);
+  const buffer=ac.createBuffer(1,bufSize,ac.sampleRate);
+  const data=buffer.getChannelData(0);
+  for(let i=0;i<bufSize;i++) data[i]=(Math.random()*2-1)*(1-i/bufSize);
+  const noise=ac.createBufferSource(); noise.buffer=buffer;
+  const filter=ac.createBiquadFilter(); filter.type="lowpass"; filter.frequency.value=520; filter.Q.value=6;
+  const gain=ac.createGain(); gain.gain.setValueAtTime(0.3,t); gain.gain.exponentialRampToValueAtTime(0.001,t+0.42);
+  const lfo=ac.createOscillator(); lfo.frequency.value=9; const lfoGain=ac.createGain(); lfoGain.gain.value=260;
+  lfo.connect(lfoGain); lfoGain.connect(filter.frequency);
+  noise.connect(filter); filter.connect(gain); gain.connect(ac.destination);
+  noise.start(t); lfo.start(t); noise.stop(t+0.42); lfo.stop(t+0.42);
+  const osc=ac.createOscillator(); osc.type="sine"; osc.frequency.setValueAtTime(70,t); osc.frequency.exponentialRampToValueAtTime(32,t+0.42);
+  const g2=ac.createGain(); g2.gain.setValueAtTime(0.18,t); g2.gain.exponentialRampToValueAtTime(0.001,t+0.42);
+  osc.connect(g2); g2.connect(ac.destination); osc.start(t); osc.stop(t+0.42);
 }
 
-/* ---------- voice (WebRTC mesh) ---------- */
-let iceServers = [], micTrack = null, chain = Promise.resolve();
-const peers = {}, muted = new Set();
-
-function makePeer(slot) {
-  dropPeer(slot);
-  const pc = new RTCPeerConnection({iceServers});
-  const audio = new Audio();
-  audio.autoplay = true; audio.muted = muted.has(slot);
-  const p = peers[slot] = {pc, audio, ice:[], meter:null, sender:null};
-  pc.onicecandidate = e => e.candidate && send({type:"signal", to:slot, data:{ice:e.candidate}});
-  pc.ontrack = e => {
-    const stream = new MediaStream([e.track]);
-    audio.srcObject = stream;
-    audio.play().catch(() => toast("Awaaz ke liye screen pe tap karo"));
-    p.meter = meter(stream);
-  };
-  return p;
+/* ---------- voice ---------- */
+let iceServers=[], micTrack=null, chain=Promise.resolve();
+const peers={}, muted=new Set();
+function makePeer(slot){ dropPeer(slot); const pc=new RTCPeerConnection({iceServers}); const audio=new Audio(); audio.autoplay=true; audio.muted=muted.has(slot); const p=peers[slot]={pc,audio,ice:[],meter:null,sender:null}; pc.onicecandidate=e=>e.candidate&&send({type:"signal",to:slot,data:{ice:e.candidate}}); pc.ontrack=e=>{ const stream=new MediaStream([e.track]); audio.srcObject=stream; audio.play().catch(()=>toast("Tap screen for audio")); p.meter=meter(stream); }; return p; }
+async function callPeer(slot){ const p=makePeer(slot); const tr=p.pc.addTransceiver("audio",{direction:"sendrecv"}); p.sender=tr.sender; if(micTrack) tr.sender.replaceTrack(micTrack); await p.pc.setLocalDescription(await p.pc.createOffer()); send({type:"signal",to:slot,data:{sdp:p.pc.localDescription}}); }
+function queueSignal(from,data){ chain=chain.then(()=>onSignal(from,data)).catch(err=>console.warn("voice",err)); }
+async function onSignal(from,data){
+  if(data.sdp && data.sdp.type==="offer"){ const p=makePeer(from); await p.pc.setRemoteDescription(data.sdp); const tr=p.pc.getTransceivers()[0]; tr.direction="sendrecv"; p.sender=tr.sender; if(micTrack) await tr.sender.replaceTrack(micTrack); await p.pc.setLocalDescription(await p.pc.createAnswer()); send({type:"signal",to:from,data:{sdp:p.pc.localDescription}}); for(const c of p.ice.splice(0)) await p.pc.addIceCandidate(c); }
+  else if(data.sdp && peers[from]){ const p=peers[from]; await p.pc.setRemoteDescription(data.sdp); for(const c of p.ice.splice(0)) await p.pc.addIceCandidate(c); }
+  else if(data.ice && peers[from]){ const p=peers[from]; p.pc.remoteDescription?await p.pc.addIceCandidate(data.ice):p.ice.push(data.ice); }
 }
-async function callPeer(slot) {
-  const p = makePeer(slot);
-  const tr = p.pc.addTransceiver("audio", {direction:"sendrecv"});
-  p.sender = tr.sender;
-  if (micTrack) tr.sender.replaceTrack(micTrack);
-  await p.pc.setLocalDescription(await p.pc.createOffer());
-  send({type:"signal", to:slot, data:{sdp:p.pc.localDescription}});
-}
-function queueSignal(from, data) {
-  chain = chain.then(() => onSignal(from, data)).catch(err => console.warn("voice", err));
-}
-async function onSignal(from, data) {
-  if (data.sdp && data.sdp.type === "offer") {
-    const p = makePeer(from);
-    await p.pc.setRemoteDescription(data.sdp);
-    const tr = p.pc.getTransceivers()[0];
-    tr.direction = "sendrecv";
-    p.sender = tr.sender;
-    if (micTrack) await tr.sender.replaceTrack(micTrack);
-    await p.pc.setLocalDescription(await p.pc.createAnswer());
-    send({type:"signal", to:from, data:{sdp:p.pc.localDescription}});
-    for (const c of p.ice.splice(0)) await p.pc.addIceCandidate(c);
-  } else if (data.sdp && peers[from]) {
-    const p = peers[from];
-    await p.pc.setRemoteDescription(data.sdp);
-    for (const c of p.ice.splice(0)) await p.pc.addIceCandidate(c);
-  } else if (data.ice && peers[from]) {
-    const p = peers[from];
-    p.pc.remoteDescription ? await p.pc.addIceCandidate(data.ice) : p.ice.push(data.ice);
-  }
-}
-function dropPeer(slot) {
-  const p = peers[slot];
-  if (!p) return;
-  p.pc.close(); p.audio.srcObject = null; delete peers[slot];
-}
-function closePeers() { Object.keys(peers).forEach(s => dropPeer(+s)); }
-async function toggleMic() {
-  initAudio();
-  if (micTrack) { micTrack.enabled = !micTrack.enabled; return drawSide(); }
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true, noiseSuppression:true}});
-    micTrack = stream.getAudioTracks()[0];
-    Object.values(peers).forEach(p => p.sender && p.sender.replaceTrack(micTrack));
-    drawSide();
-  } catch (e) {
-    toast("Mic permission nahi mili, game bina mic ke chalega");
-  }
-}
-addEventListener("pointerdown", () => Object.values(peers).forEach(p => p.audio.srcObject && p.audio.play().catch(() => {})));
-function meter(stream) {
-  if (!ac) return null;
-  const an = ac.createAnalyser(); an.fftSize = 256;
-  ac.createMediaStreamSource(stream).connect(an);
-  const buf = new Uint8Array(an.frequencyBinCount);
-  return () => { an.getByteFrequencyData(buf); return buf.reduce((a, b) => a + b, 0) / buf.length > 20; };
-}
-setInterval(() => {
-  document.querySelectorAll("#side [data-slot]").forEach(el => {
-    const p = peers[el.dataset.slot];
-    el.classList.toggle("talk", !!(p && p.meter && !muted.has(+el.dataset.slot) && p.meter()));
-  });
-}, 150);
+function dropPeer(slot){ const p=peers[slot]; if(!p) return; p.pc.close(); p.audio.srcObject=null; delete peers[slot]; }
+function closePeers(){ Object.keys(peers).forEach(s=>dropPeer(+s)); }
+async function toggleMic(){ initAudio(); if(micTrack){ micTrack.enabled=!micTrack.enabled; return drawSide(); } try{ const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}}); micTrack=stream.getAudioTracks()[0]; Object.values(peers).forEach(p=>p.sender&&p.sender.replaceTrack(micTrack)); drawSide(); }catch(e){ toast("Mic permission denied"); } }
+addEventListener("pointerdown", ()=>Object.values(peers).forEach(p=>p.audio.srcObject&&p.audio.play().catch(()=>{})));
+function meter(stream){ if(!ac) return null; const an=ac.createAnalyser(); an.fftSize=256; ac.createMediaStreamSource(stream).connect(an); const buf=new Uint8Array(an.frequencyBinCount); return ()=>{ an.getByteFrequencyData(buf); return buf.reduce((a,b)=>a+b,0)/buf.length>20; }; }
+setInterval(()=>{ document.querySelectorAll("#side [data-slot]").forEach(el=>{ const p=peers[el.dataset.slot]; el.classList.toggle("talk", !!(p && p.meter && !muted.has(+el.dataset.slot) && p.meter())); }); },150);
 
 /* ---------- 3D ---------- */
-const renderer = new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({antialias:true,alpha:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.05;
+renderer.outputEncoding=THREE.sRGBEncoding;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8fd3ff);
-scene.fog = new THREE.Fog(0x8fd3ff, 40, 90);
-const camera = new THREE.PerspectiveCamera(60, 1, .1, 200);
-scene.add(new THREE.HemisphereLight(0xffffff, 0x446655, 1));
-const sun = new THREE.DirectionalLight(0xffffff, .5); sun.position.set(5, 10, 3); scene.add(sun);
-function resize() {
-  renderer.setSize(innerWidth, innerHeight);
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-}
-addEventListener("resize", resize); resize();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x9ecae1, 60, 170);
+const camera = new THREE.PerspectiveCamera(58,1,.1,400);
+scene.add(new THREE.HemisphereLight(0xbfdfff,0x3a5a4a,0.9));
+const sun = new THREE.DirectionalLight(0xfff3d6,1.1); sun.position.set(60,90,40); sun.castShadow=true;
+sun.shadow.mapSize.width=2048; sun.shadow.mapSize.height=2048;
+sun.shadow.camera.near=1; sun.shadow.camera.far=260;
+sun.shadow.camera.left=-120; sun.shadow.camera.right=120; sun.shadow.camera.top=120; sun.shadow.camera.bottom=-120;
+sun.shadow.bias=-0.0005; scene.add(sun);
+function resize(){ renderer.setSize(innerWidth,innerHeight); camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); }
+addEventListener("resize",resize); resize();
 
-const mat = c => new THREE.MeshLambertMaterial({color:c});
-function mesh(geo, color, x, y, z, parent) {
-  const m = new THREE.Mesh(geo, mat(color)); m.position.set(x, y, z); parent.add(m); return m;
+function mat(c, opts){ return new THREE.MeshStandardMaterial(Object.assign({color:c, roughness:0.6, metalness:0.05}, opts||{})); }
+function mesh(geo,color,x,y,z,parent,opts){ const m=new THREE.Mesh(geo, mat(color,opts)); m.position.set(x,y,z); if(parent) parent.add(m); m.castShadow=true; m.receiveShadow=true; return m; }
+
+/* procedural textures */
+function noiseCanvas(size, fn){
+  const c=document.createElement("canvas"); c.width=c.height=size;
+  const ctx=c.getContext("2d"); const img=ctx.createImageData(size,size);
+  for(let y=0;y<size;y++) for(let x=0;x<size;x++){
+    const v=fn(x/size,y/size); const i=(y*size+x)*4;
+    img.data[i]=v.r; img.data[i+1]=v.g; img.data[i+2]=v.b; img.data[i+3]=255;
+  }
+  ctx.putImageData(img,0,0); return c;
 }
-const ball = (r, c, x, y, z, p) => mesh(new THREE.SphereGeometry(r, 12, 10), c, x, y, z, p);
+function makeTex(size, fn, repeat=8){
+  const c=noiseCanvas(size,fn);
+  const t=new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(repeat,repeat); return t;
+}
+const waterColorTex = makeTex(256, (u,v)=>{ const n=Math.sin(u*40)*.5+Math.cos(v*37)*.5; const b=120+n*25; return {r:20+n*10, g:150+n*20, b:200+n*25}; }, 12);
+const waterNormalTex = makeTex(256, (u,v)=>{ const n=Math.sin(u*20+v*10)*.5+Math.cos(v*25)*.5; const h=Math.floor((n*.5+.5)*255); return {r:h,g:h,b:255}; }, 12);
 
 const raft = new THREE.Group(); scene.add(raft);
-for (let i = -2; i <= 2; i++) {
-  mesh(new THREE.CylinderGeometry(.25, .25, 2.4, 10), 0x9c6b3a, i * .5, .15, 0, raft).rotation.x = Math.PI / 2;
+// round boat
+const boatBody = mesh(new THREE.CylinderGeometry(2.4,2.6,0.7,32), 0x7a4a22, 0,0.35,0, raft);
+boatBody.material = mat(0x7a4a22, {roughness:0.7});
+const boatRim = mesh(new THREE.TorusGeometry(2.4,0.18,10,40), 0x4a2a12, 0,0.7,0, raft);
+boatRim.rotation.x=Math.PI/2;
+// 4 pig slots
+const slotPos = [[-1.1,0,1.1],[1.1,0,1.1],[-1.1,0,-1.1],[1.1,0,-1.1]];
+function makePig(color){
+  const g=new THREE.Group();
+  const body=mesh(new THREE.SphereGeometry(0.42,16,12), color, 0,0.42,0, g);
+  body.scale.set(1.05,0.85,1.2);
+  const head=mesh(new THREE.SphereGeometry(0.3,14,10), color, 0,0.78,0.28, g);
+  // snout
+  const snout=mesh(new THREE.CylinderGeometry(0.16,0.12,0.22,12), 0xffb3b3, 0,0.72,0.52, g);
+  snout.rotation.x=Math.PI/2;
+  // nostrils
+  mesh(new THREE.SphereGeometry(0.04,8,6), 0x333333, -0.07,0.72,0.62, g);
+  mesh(new THREE.SphereGeometry(0.04,8,6), 0x333333, 0.07,0.72,0.62, g);
+  // ears
+  const earL=mesh(new THREE.ConeGeometry(0.12,0.22,8), color, -0.22,1.0,0.2, g);
+  earL.rotation.z=0.3; earL.rotation.x=-0.3;
+  const earR=mesh(new THREE.ConeGeometry(0.12,0.22,8), color, 0.22,1.0,0.2, g);
+  earR.rotation.z=-0.3; earR.rotation.x=-0.3;
+  // eyes
+  mesh(new THREE.SphereGeometry(0.06,8,6), 0xffffff, -0.12,0.86,0.42, g);
+  mesh(new THREE.SphereGeometry(0.06,8,6), 0xffffff, 0.12,0.86,0.42, g);
+  mesh(new THREE.SphereGeometry(0.03,6,4), 0x111111, -0.12,0.86,0.48, g);
+  mesh(new THREE.SphereGeometry(0.03,6,4), 0x111111, 0.12,0.86,0.48, g);
+  // legs
+  [[-0.2,0.05,0.15],[0.2,0.05,0.15],[-0.2,0.05,-0.15],[0.2,0.05,-0.15]].forEach(([x,y,z])=>{
+    const leg=mesh(new THREE.CylinderGeometry(0.06,0.05,0.22,8), color, x,y,z, g); leg.rotation.x=Math.PI/2*0; 
+  });
+  // tail
+  const tail=mesh(new THREE.TorusGeometry(0.12,0.025,6,12), color, 0,0.55,-0.5, g);
+  tail.rotation.y=Math.PI/2;
+  // butt (rear) - will turn red
+  const butt=mesh(new THREE.SphereGeometry(0.16,10,8), 0xffa0a0, 0,0.42,-0.42, g);
+  butt.name="butt";
+  g.userData.butt=butt;
+  return g;
 }
-const frogs = [[-1,1],[1,1],[-1,-1],[1,-1]].map(([side, end], i) => {
-  const f = new THREE.Group(); f.position.set(side * .75, .7, end * .75);
-  ball(.45, COLORS[i], 0, 0, 0, f);
-  ball(.35, COLORS[i], 0, .45, -.1, f);
-  [-.18, .18].forEach(x => { ball(.13, 0xffffff, x, .75, -.2, f); ball(.06, 0x111111, x, .76, -.32, f); });
-  raft.add(f); return f;
+const pigs = slotPos.map((pos,i)=>{
+  const pig=makePig(COLORS[i]); pig.position.set(pos[0],0.35,pos[2]); raft.add(pig); return pig;
 });
 
-let world = new THREE.Group(); scene.add(world);
-function buildLevel() {
-  scene.remove(world);
-  world.traverse(o => { if (o.geometry) { o.geometry.dispose(); o.material.dispose(); } });
-  world = new THREE.Group(); scene.add(world);
-  const len = level.length + 60, mid = -(level.length / 2), w = level.half;
-  const water = mesh(new THREE.PlaneGeometry(w * 2, len), 0x2b9fd9, 0, 0, mid, world);
-  water.rotation.x = -Math.PI / 2;
-  [-1, 1].forEach(s => mesh(new THREE.BoxGeometry(12, 1.2, len), 0x5cb85c, s * (w + 6), 0, mid, world));
-  for (let y = 0; y < level.length; y += 9) [-1, 1].forEach(s => {
-    mesh(new THREE.ConeGeometry(1.2, 3, 7), 0x2e7d32, s * (w + 2.5), 2.1, -y, world);
+let worldGroup = new THREE.Group(); scene.add(worldGroup);
+const water = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshStandardMaterial({color:0x1e88e5, roughness:0.15, metalness:0.35, normalMap:waterNormalTex, envMapIntensity:1}));
+water.rotation.x=-Math.PI/2; scene.add(water);
+water.receiveShadow=true;
+
+// planar reflection target
+const reflectTarget = new THREE.WebGLRenderTarget(512,512);
+const reflectCamera = camera.clone();
+const reflectorMaterial = new THREE.MeshBasicMaterial({map:reflectTarget.texture});
+// water uses standard material but we'll copy reflection to a secondary plane? Instead overlay reflection via env not needed. We'll just render reflection into texture and assign as map blend by replacing water material temporarily? Simpler: keep water material, and create a reflection plane above water slightly transparent.
+const reflectPlane = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({map:reflectTarget.texture, transparent:true, opacity:0.35}));
+reflectPlane.rotation.x=-Math.PI/2; reflectPlane.position.y=0.02; scene.add(reflectPlane);
+
+function buildWorld(){
+  scene.remove(worldGroup);
+  worldGroup.traverse(o=>{ if(o.geometry){o.geometry.dispose();} if(o.material){ if(Array.isArray(o.material)) o.material.forEach(m=>m.dispose()); else o.material.dispose(); } });
+  worldGroup = new THREE.Group(); scene.add(worldGroup);
+  const half = world.half;
+  // ground plane under water? water covers
+  water.scale.set(half*2, half*2, 1);
+  reflectPlane.scale.set(half*2, half*2, 1);
+  // spikes
+  world.spikes.forEach(s=>{
+    const g=new THREE.Group();
+    const cone=new THREE.Mesh(new THREE.ConeGeometry(s.r*0.7, s.r*2.2, 8), new THREE.MeshStandardMaterial({color:0x8b1a1a, roughness:0.4, metalness:0.6}));
+    cone.position.set(s.x, s.r*1.1, -s.y); cone.castShadow=true; worldGroup.add(cone);
+    const base=new THREE.Mesh(new THREE.CylinderGeometry(s.r*0.9,s.r*0.9,0.3,8), new THREE.MeshStandardMaterial({color:0x333333,roughness:0.9}));
+    base.position.set(s.x,0.15,-s.y); base.receiveShadow=true; worldGroup.add(base);
   });
-  level.obstacles.forEach(o => {
-    if (o.t === "rock") {
-      mesh(new THREE.DodecahedronGeometry(o.r), 0x7d8590, o.x, .2, -o.y, world);
-    } else {
-      mesh(new THREE.CylinderGeometry(o.r, o.r, .9, 10), 0x6d4522, o.x, .3, -o.y, world);
+  // coins
+  world.coins.forEach((c,i)=>{
+    if(collectedSet.has(i)) return;
+    const coin=new THREE.Mesh(new THREE.TorusGeometry(0.5,0.18,8,20), new THREE.MeshStandardMaterial({color:0xffd700, roughness:0.2, metalness:0.9, emissive:0x664400, emissiveIntensity:0.4}));
+    coin.position.set(c.x,0.6,-c.y); coin.rotation.x=Math.PI/2; coin.userData={idx:i, spin:Math.random()*Math.PI}; worldGroup.add(coin);
+  });
+  // boundary markers
+  const edge=new THREE.Mesh(new THREE.RingGeometry(half-2,half,64), new THREE.MeshBasicMaterial({color:0xff3333,transparent:true,opacity:0.15,side:THREE.DoubleSide}));
+  edge.rotation.x=-Math.PI/2; edge.position.y=0.05; worldGroup.add(edge);
+}
+
+const particles=[];
+function spawnParticle(pos, color, count, spread){
+  for(let i=0;i<count;i++){
+    const b=new THREE.Mesh(new THREE.SphereGeometry(0.08+Math.random()*0.12,6,4), new THREE.MeshBasicMaterial({color, transparent:true, opacity:0.9}));
+    b.position.copy(pos);
+    b.userData={v:new THREE.Vector3((Math.random()-.5)*spread, Math.random()*spread*0.6, (Math.random()-.5)*spread), life:0.9+Math.random()*0.5, max:1.3};
+    scene.add(b); particles.push(b);
+  }
+}
+function burstFx(side, end, slot){
+  // particles from pig butt
+  const pig=pigs[slot];
+  const local=new THREE.Vector3(0,0.4,-0.5).applyQuaternion(pig.quaternion).add(pig.position).add(raft.position);
+  spawnParticle(local, 0xd9ff8a, 8, 2.5);
+  // bubble trail
+  spawnParticle(local, 0xffffff, 4, 1.5);
+}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/1000,.1); last=now;
+  if(target){
+    const k=1-Math.exp(-14*dt);
+    view.x += (target.x-view.x)*k; view.y += (target.y-view.y)*k; view.a += (target.a-view.a)*k;
+    $(\"fill\").style.width=(target.stamina[mySlot]??100)+"%";
+    if(world) $(\"info\").textContent = "Score "+score+" | "+target.time.toFixed(1)+"s | "+Math.max(0,Math.round(50-target.y?0:0))+"";
+    $(\"score\").textContent=score;
+    $(\"coins\").textContent=collectedSet.size;
+    // heat decay
+    for(let i=0;i<4;i++) heat[i]=Math.max(0,heat[i]-dt*0.6);
+  }
+  raft.position.set(view.x, Math.sin(now/300)*0.06, -view.y);
+  raft.rotation.y=-view.a;
+  // pig butt red based on heat
+  pigs.forEach((pig,i)=>{
+    const butt=pig.userData.butt;
+    const h=heat[i];
+    const c=new THREE.Color().lerpColors(new THREE.Color(0xffa0a0), new THREE.Color(0xff2222), h);
+    butt.material.color.copy(c);
+    butt.scale.setScalar(1+h*0.4);
+  });
+  // coins spin
+  worldGroup.children.forEach(o=>{
+    if(o.geometry && o.geometry.type==="TorusGeometry" && o.userData && o.userData.idx!==undefined){
+      o.rotation.z += dt*3; o.position.y = 0.6 + Math.sin(now/400+o.userData.spin)*0.15;
+      if(collectedSet.has(o.userData.idx)){ o.visible=false; }
     }
   });
-  level.pools.forEach(p => [1, .65, .3].forEach(k => {
-    mesh(new THREE.TorusGeometry(p.r * k, .08, 6, 28), 0xe8f8ff, p.x, .05, -p.y, world).rotation.x = Math.PI / 2;
-  }));
-  for (let i = -9; i < 9; i += 1.5) {
-    mesh(new THREE.BoxGeometry(.75, .05, 1), 0xffffff, i + .4, .05, -level.length, world);
-  }
-}
+  // camera
+  camera.position.set(view.x*0.4, 13, -view.y+16);
+  camera.lookAt(view.x*0.4,0,-view.y-2);
 
-const bubbles = [];
-function burstFx(side, end) {
-  fartSound();
-  for (let i = 0; i < 7; i++) {
-    const local = new THREE.Vector3(side * .8, .4, end * 1.3).applyQuaternion(raft.quaternion).add(raft.position);
-    const b = ball(.12 + Math.random() * .18, 0xd9ff8a, local.x, local.y, local.z, scene);
-    b.userData = {v:new THREE.Vector3((Math.random() - .5) * 2, Math.random() * 2, (Math.random() - .5) * 2), life:.8};
-    bubbles.push(b);
-  }
-}
+  // planar reflection render
+  water.visible=false; reflectPlane.visible=false;
+  reflectCamera.position.set(camera.position.x, -camera.position.y, camera.position.z);
+  reflectCamera.up.set(0,-1,0);
+  reflectCamera.lookAt(camera.position.x*0.4? view.x*0.4 : 0, 0, -view.y-2); // approximate
+  // better lookat reflected target
+  reflectCamera.lookAt(view.x*0.4, 0, -view.y-2);
+  reflectCamera.position.y = -camera.position.y;
+  renderer.setRenderTarget(reflectTarget);
+  renderer.render(scene, reflectCamera);
+  renderer.setRenderTarget(null);
+  water.visible=true; reflectPlane.visible=true;
 
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min((now - last) / 1000, .1); last = now;
-  if (target) {
-    const k = 1 - Math.exp(-14 * dt);
-    view.x += (target.x - view.x) * k; view.y += (target.y - view.y) * k; view.a += (target.a - view.a) * k;
-    $("fill").style.width = (target.stamina[mySlot] ?? 100) + "%";
-    if (level) $("info").textContent = "Level " + level.n + " | " + target.time.toFixed(1) + "s | " +
-      Math.max(0, Math.round(level.length - target.y)) + "m baaki";
-  }
-  raft.position.set(view.x, Math.sin(now / 300) * .08, -view.y);
-  raft.rotation.y = -view.a;
-  camera.position.set(view.x * .6, 8, -view.y + 10);
-  camera.lookAt(view.x * .6, 0, -view.y - 5);
-  for (let i = bubbles.length - 1; i >= 0; i--) {
-    const b = bubbles[i];
+  // particles update
+  for(let i=particles.length-1;i>=0;i--){
+    const b=particles[i];
     b.position.addScaledVector(b.userData.v, dt);
-    if ((b.userData.life -= dt) <= 0) {
-      scene.remove(b); b.geometry.dispose(); b.material.dispose(); bubbles.splice(i, 1);
-    }
+    b.userData.v.y -= 1.5*dt;
+    b.userData.life -= dt;
+    b.material.opacity = Math.max(0, b.userData.life/b.userData.max);
+    b.scale.setScalar(Math.max(0.01, b.userData.life/b.userData.max));
+    if(b.userData.life<=0){ scene.remove(b); b.geometry.dispose(); b.material.dispose(); particles.splice(i,1); }
   }
-  renderer.render(scene, camera);
+  renderer.render(scene,camera);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
